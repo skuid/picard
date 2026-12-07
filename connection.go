@@ -2,9 +2,10 @@ package picard
 
 import (
 	"database/sql"
+	"slices"
 	"time"
 
-	_ "github.com/lib/pq"
+	"github.com/lib/pq"
 )
 
 var conn *sql.DB
@@ -12,7 +13,8 @@ var conn *sql.DB
 type ConnectionProps struct {
 	ConnString string
 	Driver     string
-	// Deprecated: ServiceName is ignored. Datadog tracing has been removed from picard.
+	// Deprecated: ServiceName no longer enables tracing, because Datadog tracing has been removed from picard.
+	// It only keeps a custom Driver name working: when set, an unregistered Driver name is registered as a plain Postgres driver.
 	ServiceName  *string
 	MaxIdleConns *int
 	MaxOpenConns *int
@@ -32,7 +34,9 @@ func testConnection(db *sql.DB) error {
 	return nil
 }
 
-// Deprecated in favor of NewConnection: CreateConnection creates a database connection using the provided arguments
+// CreateConnection creates a database connection using the provided arguments.
+//
+// Deprecated: use NewConnection.
 func CreateConnection(connstr string) error {
 	db, err := sql.Open("postgres", connstr)
 	if err != nil {
@@ -41,8 +45,10 @@ func CreateConnection(connstr string) error {
 	return testConnection(db)
 }
 
-// Deprecated in favor of NewConnection: CreateTracedConnection creates a database connection using the provided arguments.
+// CreateTracedConnection creates a database connection using the provided arguments.
 // Datadog tracing has been removed from picard, so serviceName is ignored and this behaves like CreateConnection.
+//
+// Deprecated: use NewConnection.
 func CreateTracedConnection(connstr, serviceName string) error {
 	return CreateConnection(connstr)
 }
@@ -51,6 +57,12 @@ func CreateTracedConnection(connstr, serviceName string) error {
 func NewConnection(props ConnectionProps) error {
 	if props.Driver == "" {
 		props.Driver = "postgres"
+	}
+
+	// Callers that set ServiceName used to get props.Driver registered by picard (as a traced wrapper).
+	// Keep that name valid so they don't hit "unknown driver".
+	if props.ServiceName != nil && !slices.Contains(sql.Drivers(), props.Driver) {
+		sql.Register(props.Driver, &pq.Driver{})
 	}
 
 	db, err := sql.Open(props.Driver, props.ConnString)
