@@ -4,15 +4,15 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/lib/pq"
-	sqltrace "gopkg.in/DataDog/dd-trace-go.v1/contrib/database/sql"
+	_ "github.com/lib/pq"
 )
 
 var conn *sql.DB
 
 type ConnectionProps struct {
-	ConnString   string
-	Driver       string
+	ConnString string
+	Driver     string
+	// Deprecated: ServiceName is ignored. Datadog tracing has been removed from picard.
 	ServiceName  *string
 	MaxIdleConns *int
 	MaxOpenConns *int
@@ -41,30 +41,14 @@ func CreateConnection(connstr string) error {
 	return testConnection(db)
 }
 
-// Deprecated in favor of NewConnection: CreateTracedConnection creates a database connection using the provided arguments
+// Deprecated in favor of NewConnection: CreateTracedConnection creates a database connection using the provided arguments.
+// Datadog tracing has been removed from picard, so serviceName is ignored and this behaves like CreateConnection.
 func CreateTracedConnection(connstr, serviceName string) error {
-	sqltrace.Register(
-		"postgres",
-		&pq.Driver{},
-		sqltrace.WithServiceName(serviceName),
-	)
-	db, err := sqltrace.Open("postgres", connstr)
-	if err != nil {
-		return err
-	}
-	return testConnection(db)
+	return CreateConnection(connstr)
 }
 
 // NewConnection creates a database connection using the provided arguments
 func NewConnection(props ConnectionProps) error {
-	if props.ServiceName != nil {
-		sqltrace.Register(
-			props.Driver,
-			&pq.Driver{},
-			sqltrace.WithServiceName(*props.ServiceName),
-		)
-	}
-
 	if props.Driver == "" {
 		props.Driver = "postgres"
 	}
